@@ -5,7 +5,7 @@
  * Usage:  node build.mjs
  */
 import { build } from "esbuild";
-import { readBuiltApp, appDefines, assertNoRuntimeImports } from "./embedApp.mjs";
+import { readBuiltApp, appDefines, skillDefines, assertNoRuntimeImports } from "./embedApp.mjs";
 import { countRules } from "../src/rules/countRules.js";
 import { writeFileSync, chmodSync, mkdirSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
@@ -40,6 +40,7 @@ const result = await build({
     __CQZ_VERSION__: JSON.stringify(version),
     __CQZ_RULE_COUNT__: JSON.stringify(ruleCount),
     ...appDefines(app),
+    ...skillDefines(),
   },
   // Exclude Node.js built-ins (they're always available)
   external: ["fs", "path", "process", "url", "os", "crypto", "stream", "util", "events"],

@@ -4,11 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "catalog": "node scripts/build-skills-catalog.mjs",
+    "dev": "npm run catalog && vite",
+    "build": "npm run catalog && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node test/golden-master.mjs && node test/security-rules.mjs",
+    "test": "npm run catalog && node test/golden-master.mjs && node test/security-rules.mjs && node test/skills-model.mjs && node test/dev-mode.mjs && node test/licensing.mjs && node test/skill-check.mjs",
     "test:update": "node test/golden-master.mjs --update",
     "test:security": "node test/security-rules.mjs"
   },

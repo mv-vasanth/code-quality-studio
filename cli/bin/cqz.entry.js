@@ -2,12 +2,22 @@
  * cqz — Code Quality Zone CLI
  * Entry point bundled by build.mjs → dist/cqz.js
  */
-import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from "fs";
+import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSync } from "fs";
 import { resolve, extname, basename, relative, join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { tmpdir } from "os";
+import { tmpdir, homedir } from "os";
 import { execSync } from "child_process";
 import process from "process";
+import { listSkills, findSkill, installSkill, saveUserSkill, removeUserSkill, writeSkillFile, AGENTS } from "../src/skills.js";
+import { DevSessions, setPin, clearPin, hasPin, verifyPin, wipSkillsDir, devConfigPath, MIN_PIN_LENGTH } from "../src/devMode.js";
+import { setAllowed, setPackAllowed } from "../src/allowList.js";
+import { loadPacks, fullPacks, writePack } from "../src/packs.js";
+import { readContent, writeContent } from "../src/content.js";
+import { writeDraft, clearDraft, readDraft } from "../src/drafts.js";
+import { resolveInstallDir, listSubfolders } from "../src/installTarget.js";
+import { readLicence, saveLicence, clearLicence, verifyLicence, licensingEnabled, generateIssuerKeys, issueLicence } from "../src/licence.js";
+import { upgradeMessage } from "../../src/shared/tiers.js";
+import { promptSecret } from "../src/prompt.js";
 
 /* global __CQZ_VERSION__, __CQZ_RULE_COUNT__, __CQZ_APP_JS__, __CQZ_APP_CSS__ */
 const CQZ_VERSION = typeof __CQZ_VERSION__ !== "undefined" ? __CQZ_VERSION__ : "1.0.0";
@@ -44,6 +54,7 @@ import { isTestAutomationStack } from "../../src/stacks/definitions.js";
 import { AUDIT_STACKS }                from "../../src/stacks/definitions.js";
 import { RULES_FILENAME, discoverRulesFile, loadRulesFile, runFileRules } from "../../src/rules/fileRules.js";
 import { buildFixPrompt, extractCode, evaluateFix, lineDiff } from "../../src/rules/remediate.js";
+import { buildSkillCheckPrompt, parseSkillCheckResponse } from "../../src/rules/skillCheck.js";
 import { formatVerification } from "../../src/rules/verifyFix.js";
 import { buildReview, reviewSummary } from "../../src/rules/prReview.js";
 import { buildFindingsReportPayload } from "../../src/report/buildPayload.js";
@@ -108,6 +119,9 @@ function parseArgs(argv) {
     baseline: null, baselineWrite: null, changed: false, since: null,
     app: false, appOnly: false, port: null, allowWrite: false, readReport: null, open: false, noReport: false,
     rulesFile: null, noRules: false,
+    skillAgent: "claude-code", global: false, dir: null, dev: false,
+    tier: null, sub: null, expires: null, keyFile: null,
+    skillSlug: null,
     command: null, dryRun: false, commit: false, branch: null, maxFiles: 10, force: false,
     repo: null, pr: null, token: null, threshold: null, maxComments: 30, onlyAdded: false,
     // AI flags
@@ -116,16 +130,29 @@ function parseArgs(argv) {
     vertexProject: null, vertexLocation: null, vertexKeyFile: null,
   };
   let i = 0;
+  if (argv[0] === "check") { args.command = "check"; args.severity = "all"; i = 1; }
   if (argv[0] === "remediate") { args.command = "remediate"; args.severity = "critical"; i = 1; }
   if (argv[0] === "pr-review") { args.command = "pr-review"; i = 1; }
   if (argv[0] === "mcp-config") { args.command = "mcp-config"; i = 1; }
   if (argv[0] === "serve") { args.command = "serve"; i = 1; }
+  if (argv[0] === "skill" || argv[0] === "skills") { args.command = "skill"; i = 1; }
+  if (argv[0] === "dev") { args.command = "dev"; i = 1; }
+  if (argv[0] === "licence" || argv[0] === "license") { args.command = "licence"; i = 1; }
   while (i < argv.length) {
     const a = argv[i];
     if (a === "--help" || a === "-h")        { args.help = true; }
     else if (a === "--version" || a === "-v" || a === "-V") { args.version = true; }
     else if (a === "--list-stacks")          { args.listStacks = true; }
     else if (a === "--no-color")             { useColor = false; }
+    else if ((a === "--agent" || a === "-a") && argv[i+1])    { args.skillAgent = argv[++i]; }
+    else if (a === "--dev")                                   { args.dev = true; }
+    else if (a === "--skill" && argv[i+1])                    { args.skillSlug = argv[++i]; }
+    else if (a === "--tier" && argv[i+1])                     { args.tier = argv[++i]; }
+    else if (a === "--sub" && argv[i+1])                      { args.sub = argv[++i]; }
+    else if (a === "--expires" && argv[i+1])                  { args.expires = argv[++i]; }
+    else if (a === "--key-file" && argv[i+1])                 { args.keyFile = argv[++i]; }
+    else if (a === "--global" || a === "-g")                  { args.global = true; }
+    else if (a === "--dir" && argv[i+1])                      { args.dir = argv[++i]; }
     else if ((a === "--stack" || a === "-s") && argv[i+1])  { args.stack = argv[++i]; }
     else if ((a === "--severity" || a === "-S") && argv[i+1]) { args.severity = argv[++i]; }
     else if ((a === "--category" || a === "-c") && argv[i+1]) { args.category = argv[++i]; }
@@ -295,15 +322,25 @@ ${b("USAGE")}
   cqz [path...]                   Analyse files/folders (defaults to current directory)
   cqz --list-stacks               List all available stacks
   cqz --read-report <file>        Print summary of a saved JSON report
+  cqz check [path...] --skill <slug>
+                                  AI-check code against one skill\'s own stated standard
   cqz remediate [path...]         AI-fix findings, verifying each fix before keeping it
   cqz pr-review                   Review a pull request with inline GitHub comments
   cqz serve --open                Open the full studio in your browser
   cqz serve [--port 4000]         ...or just the local API, for scripts
                                   (add --allow-write to let it edit files)
+  cqz skill list                  List bundled agent skills
+  cqz skill add <name>            Install a skill into this project (e.g. playwright-e2e)
+  cqz skill add all               Install every enabled skill
+  cqz licence status | add <key>  Licence on this machine
+  cqz licence keygen | issue      Owner: create issuer keys, mint a licence
+  cqz dev set-pin | clear-pin | status | list | allow | disallow | allow-pack | disallow-pack
+                                  Developer mode (owner only): one PIN for the studio and the terminal
   cqz mcp-config [client]         Print MCP client config with correct paths
                                   (client: cursor | claude)
 
 ${b("OPTIONS")}
+      --skill <slug>              check: which skill to judge the code against
   -s, --stack  <id>               Force a stack (see --list-stacks for IDs)
   -S, --severity <level>          Filter findings: all | critical | warning | info
   -c, --category <id>             Filter by category id
@@ -320,6 +357,9 @@ ${b("OPTIONS")}
       --rules <file>              Use this cqz-rules.json (default: discovered by walking up)
       --no-rules                  Ignore any cqz-rules.json found
       --no-color                  Disable ANSI colours
+  -a, --agent <id>                skill add: claude-code | cursor | github-copilot | windsurf | raw
+  -g, --global                    skill add: install to ~/.claude/skills (claude-code only)
+      --dir <path>                skill add: project root to install into (default: cwd)
   -h, --help                      Show this help
   -v, --version                   Print the version and exit
 
@@ -629,7 +669,18 @@ function printMcpConfig(which) {
  * a long-lived local process that can edit your working tree deserves more
  * than one gate.
  */
+/** Allow or withdraw a pack (allowing also allows its unfinished skills). */
+function allowPack(slug, allowed) {
+  const dir = wipSkillsDir();
+  const packs = fullPacks();
+  if (!dir || !packs) throw new Error("Developer mode is not set up on this machine.");
+  const pack = packs.find((p) => p.slug === slug);
+  const out = setPackAllowed(dir, slug, allowed, { packSlugs: new Set(packs.map((p) => p.slug)), members: pack?.skills ?? [] });
+  return { slug, ...out };
+}
+
 async function runServe(args) {
+  const devSessions = new DevSessions();
   const handlers = {
     async audit({ path, stack, app, appOnly }) {
       const paths = [path ?? "."];
@@ -706,6 +757,94 @@ async function runServe(args) {
       proxy: callAddon,
     },
 
+    // `dev` is true when the request carries a valid developer-mode session.
+    skills: {
+      // Metadata only: the full text of hundreds of skills is megabytes, so a
+      // skill's body is fetched on demand through get().
+      list: ({ dev, held }) => listSkills({ dev, held })
+        .map(({ slug, meta, source, stage, enabled, edited, tier, locked }) =>
+          ({ slug, meta, source, stage, enabled, edited: Boolean(edited), tier, locked })),
+      get: ({ slug, dev, held }) => {
+        const { skill } = findSkill(slug, { dev, held });
+        if (!skill) throw new Error(`No skill named "${slug}".`);
+        if (skill.locked) throw new Error(upgradeMessage(skill.tier));
+        // `raw` is what this machine would install: the draft when there is one.
+        // `published` lets the editor offer "back to the original".
+        const draft = skill.edited ? readDraft(skill.slug) : null;
+        return { slug: skill.slug, raw: skill.raw, source: skill.source, edited: Boolean(draft), published: draft ? null : undefined };
+      },
+      add: ({ content, name }) => saveUserSkill(String(content ?? ""), name),
+      // Editing a bundled skill rewrites the repo file, so it is owner-only.
+      edit: ({ slug, content }) => writeSkillFile(slug, content),
+
+      // A personal draft: anyone may keep one, but only of a released skill,
+      // and only on their own machine. It never touches the repo.
+      draft: ({ slug, content, dev }) => {
+        const { skill } = findSkill(slug, { dev });
+        if (!skill || !skill.enabled) throw new Error(`"${slug}" is not available.`);
+        return writeDraft(skill.slug, content);
+      },
+      draftReset: ({ slug, dev }) => {
+        const { skill } = findSkill(slug, { dev });
+        if (!skill) throw new Error(`No skill named "${slug}".`);
+        return { slug: skill.slug, cleared: clearDraft(skill.slug) };
+      },
+      remove: ({ slug }) => removeUserSkill(slug),
+      install: ({ slug, agent = "claude-code", force = false, dir, dev, held }) => {
+        const { skill } = findSkill(slug, { dev, held });
+        if (!skill) throw new Error(`No skill named "${slug}".`);
+        if (skill.locked) throw new Error(upgradeMessage(skill.tier));
+        const target = resolveInstallDir(dir, process.cwd());
+        const path = installSkill(skill, { agent, dir: target, force: Boolean(force) });
+        return { ok: true, path, dir: target };
+      },
+    },
+
+    // Packs, narrowed to the skills this caller can see.
+    packs: {
+      list: ({ dev, held }) => loadPacks({ visibleSlugs: new Set(listSkills({ dev, held }).map((s) => s.slug)), dev, held }),
+      edit: ({ slug, patch }) => writePack(slug, patch ?? {}, new Set(listSkills({ dev: true }).map((s) => s.slug))),
+    },
+
+    // Filesystem browsing for the project picker. Read-only, token-gated
+    // like everything else; the home-directory fence is enforced inside
+    // listSubfolders, not here.
+    fs: {
+      list: (dir) => listSubfolders(dir, process.cwd()),
+    },
+
+    // The licence on this machine, and what it unlocks.
+    licence: {
+      // With no issuer key in the build there is no paywall: everything is open.
+      status: () => {
+        if (!licensingEnabled()) return { tier: "pro", ok: true, enabled: false, sub: null, exp: null, reason: null };
+        const l = readLicence();
+        return { tier: l.tier, ok: l.ok, enabled: true, sub: l.sub ?? null, exp: l.exp ?? null, reason: l.reason ?? null };
+      },
+      add: ({ key }) => { const l = saveLicence(String(key ?? "")); return { tier: l.tier, sub: l.sub, exp: l.exp }; },
+      remove: () => ({ removed: clearLicence() }),
+    },
+
+    // The studio's own wording. Reading is public; writing is owner-only.
+    content: {
+      read: () => readContent(),
+      write: ({ overrides }) => writeContent(overrides ?? {}),
+    },
+
+    // Developer mode: unlock with the PIN, flip which unfinished skills users may see.
+    dev: {
+      status: (token) => ({ available: devSessions.available(), unlocked: devSessions.isValid(token) }),
+      unlock: (pin) => devSessions.unlock(pin),
+      lock: (token) => ({ ok: devSessions.lock(token) }),
+      isValid: (token) => devSessions.isValid(token),
+      allow: ({ slug, allowed }) => {
+        const dir = wipSkillsDir();
+        if (!dir) throw new Error("Developer mode is not set up on this machine.");
+        return { slug, allowed: setAllowed(dir, slug, Boolean(allowed)) };
+      },
+      allowPack: ({ slug, allowed }) => allowPack(slug, Boolean(allowed)),
+    },
+
     async remediate({ path, dryRun }) {
       // Deliberately not implemented yet: the fix loop needs an AI provider
       // and a verified-edit cycle, and shipping a half-wired write path to a
@@ -737,6 +876,8 @@ async function runServe(args) {
             // so anything /health advertises has to be advertised here too,
             // or the UI silently decides the feature does not exist.
             addons: true,
+            skills: true,
+            home: homedir(),
           },
         },
       })
@@ -747,6 +888,7 @@ async function runServe(args) {
     allowWrite: args.allowWrite,
     version: CQZ_VERSION,
     cwd: process.cwd(),
+    home: homedir(),
     renderApp,
     // Add-ons run as our children; they must not outlive us.
     onClose: stopAllAddons,
@@ -1049,6 +1191,17 @@ async function runAiReview(results, fileContents, aiConfig) {
   return aiResults;
 }
 
+/**
+ * The tier this CLI process may use. Mirrors the server's own rule exactly
+ * (see localServer.js): a build with no issuer public key has no paywall at
+ * all, so everything must read as "pro" (fully open) — not the library
+ * default of "free", which would lock every non-free skill on every machine
+ * that has never configured licensing.
+ */
+function heldTier() {
+  return licensingEnabled() ? readLicence().tier : "pro";
+}
+
 function resolveAiConfig(args) {
   if (!args.ai) return null;
   const p = args.ai.toLowerCase();
@@ -1206,6 +1359,105 @@ function printReportSummary(filePath) {
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
+// ── Skill-aware check (cqz check --skill <slug>) ─────────────────────────────
+//
+// `cqz <path>` checks code against the 544 built-in rules — a fixed, generic
+// rubric. A skill is a different, narrower standard ("use getByRole", "no
+// hardcoded waits") written for an agent to follow while writing code; the
+// rule engine has no idea it exists. This asks a model to judge a file
+// against one skill's own text instead, one file at a time.
+async function runCheck(args) {
+  if (!args.skillSlug) {
+    console.error(`  ${C.red()}check needs a skill.${C.reset()}  e.g. --skill playwright-api  (see \`cqz skill list\`)`);
+    process.exit(1);
+  }
+  const dev = args.dev ? await devFromFlag() : false;
+  const { skill, error, matches } = findSkill(args.skillSlug, { dev, held: heldTier() });
+  if (!skill) {
+    console.error(`  ${C.red()}${error === "ambiguous"
+      ? `"${args.skillSlug}" matches several skills: ${matches.map((m) => m.slug).join(", ")}`
+      : `No skill named "${args.skillSlug}". Run \`cqz skill list\`.`}${C.reset()}`);
+    process.exit(1);
+  }
+  if (skill.locked) {
+    console.error(`  ${C.red()}"${skill.slug}" is locked.${C.reset()} ${upgradeMessage(skill.tier)}`);
+    process.exit(1);
+  }
+
+  const aiConfig = resolveAiConfig(args);
+  if (!aiConfig) {
+    console.error(`  ${C.red()}check needs an AI provider.${C.reset()}  e.g. --ai anthropic  (or --provider anthropic)`);
+    process.exit(1);
+  }
+
+  const inputPaths = args.paths.length ? args.paths : ["."];
+  const byStack = routeFilesByStack(inputPaths);
+  const allFiles = [...byStack.values()].flat();
+  if (allFiles.length === 0) {
+    console.error(`  No supported files found in: ${inputPaths.join(", ")}`);
+    process.exit(1);
+  }
+
+  console.log(`\n  ${C.cyan()}${C.bold()}◆ Skill check${C.reset()}  ${dim(`· against "${skill.meta.name || skill.slug}"`)}`);
+  console.log(`  ${dim("─".repeat(64))}\n`);
+
+  let filesChecked = 0, filesCompliant = 0, totalCritical = 0, totalWarning = 0;
+  const results = [];
+  for (const file of allFiles.slice(0, args.maxFiles)) {
+    const fname = basename(file);
+    let content;
+    try { content = readFileSync(file, "utf8"); } catch { continue; }
+    process.stdout.write(`  ${dim("⏳")} ${fname.padEnd(46)} `);
+
+    let verdict;
+    try {
+      const prompt = buildSkillCheckPrompt(skill, fname, content);
+      const provider = aiConfig.provider;
+      let text;
+      if      (provider === "anthropic") text = await callAnthropic(prompt, aiConfig.apiKey, aiConfig.model);
+      else if (provider === "bedrock")   text = await callBedrock(prompt, aiConfig);
+      else if (provider === "vertex")    text = await callVertex(prompt, aiConfig);
+      else if (provider === "openai")    text = await callOpenAI(prompt, aiConfig.apiKey, aiConfig.model);
+      verdict = parseSkillCheckResponse(text);
+    } catch (e) {
+      console.log(`${C.red()}✗${C.reset()} ${dim(e.message.slice(0, 70))}`);
+      continue;
+    }
+
+    filesChecked++;
+    const crit = verdict.findings.filter((f) => f.severity === "critical").length;
+    const warn = verdict.findings.filter((f) => f.severity === "warning").length;
+    totalCritical += crit; totalWarning += warn;
+    if (verdict.compliant) { filesCompliant++; console.log(`${C.green()}✓ follows it${C.reset()}`); }
+    else console.log(`${C.yellow()}${verdict.findings.length} finding${verdict.findings.length === 1 ? "" : "s"}${C.reset()}`);
+    results.push({ file, fname, verdict });
+  }
+  if (allFiles.length > args.maxFiles) {
+    console.log(`\n  ${dim(`${allFiles.length} files match; checked the first ${args.maxFiles} (--max-files to change)`)}`);
+  }
+
+  if (args.output === "json") {
+    console.log(JSON.stringify({ skill: skill.slug, results: results.map((r) => ({ file: r.file, ...r.verdict })) }, null, 2));
+    process.exitCode = totalCritical > 0 ? 1 : 0;
+    return;
+  }
+
+  for (const { fname, verdict } of results) {
+    if (verdict.compliant) continue;
+    console.log(`\n  ${b(fname)}  ${dim(verdict.summary)}`);
+    for (const f of verdict.findings) {
+      console.log(`    ${sevBadge(f.severity)} ${f.issue}${f.line ? ` ${dim(`(line ${f.line})`)}` : ""}`);
+      console.log(`      ${dim("skill says:")} ${f.guidance}`);
+      if (f.fix) console.log(`      ${dim("fix:")} ${f.fix.split("\n")[0]}`);
+    }
+  }
+
+  console.log(`\n  ${dim("─".repeat(64))}`);
+  console.log(`  ${b(String(filesChecked))} file${filesChecked === 1 ? "" : "s"} checked against ${b(skill.meta.name || skill.slug)}`);
+  console.log(`  ${C.green()}${filesCompliant} following it${C.reset()}  ·  ${totalCritical ? C.red() : ""}${totalCritical} critical${C.reset()}  ·  ${totalWarning ? C.yellow() : ""}${totalWarning} warning${C.reset()}\n`);
+  process.exitCode = totalCritical > 0 ? 1 : 0;
+}
+
 // ── Remediation agent (cqz remediate) ────────────────────────────────────────
 function gitState(dir) {
   try {
@@ -1528,6 +1780,195 @@ async function runPrReview(args) {
   }
 }
 
+/** `--dev` on a terminal command: needs the PIN, asked for without echo. */
+async function devFromFlag() {
+  const fail = (msg) => { console.error(`  ${msg}`); process.exit(1); };
+  if (!hasPin() || !wipSkillsDir()) fail("Developer mode is not set up on this machine.");
+  const pin = await promptSecret("  PIN: ").catch((e) => fail(e.message));
+  if (!verifyPin(pin)) fail("Wrong PIN.");
+  return true;
+}
+
+async function runSkill(args) {
+  const [sub, name] = args.paths;
+  const fail = (msg) => { console.error(`  ${msg}`); process.exit(1); };
+  const dev = args.dev ? await devFromFlag() : false;
+  const held = heldTier();
+  if (!sub || sub === "list") {
+    const all = listSkills({ dev, held });
+    if (!all.length) fail("No skills available in this build.");
+    console.log(`\n${b("Skills")}\n`);
+    for (const s of all) console.log(`  ${b(s.slug.padEnd(28))} ${s.enabled ? "" : dim("[in progress] ")}${s.locked ? dim(`[${s.tier}] `) : ""}${s.meta.description || ""}`);
+    console.log(`\n  Install one:  cqz skill add <name> [--agent ${Object.keys(AGENTS).join("|")}]\n`);
+    return;
+  }
+  if (sub !== "add") fail(`Unknown skill command "${sub}". Try: cqz skill list | cqz skill add <name>`);
+  if (!name) fail("Usage: cqz skill add <name>   (see `cqz skill list`, or `cqz skill add all`)");
+
+  // "all" expands to every enabled skill — owner-only (--dev) reaches the
+  // unfinished ones too; a plain user only ever gets what is already released.
+  const names = name.toLowerCase() === "all" ? listSkills({ dev, held }).filter((s) => s.enabled && !s.locked).map((s) => s.slug) : [name];
+  if (!names.length) fail("No enabled skills to install.");
+
+  let installed = 0;
+  console.log("");
+  for (const n of names) {
+    const { skill, error, matches } = findSkill(n, { dev, held });
+    if (!skill) {
+      const msg = error === "ambiguous"
+        ? `"${n}" matches several skills: ${matches.map((m) => m.slug).join(", ")}`
+        : `No skill named "${n}". Run \`cqz skill list\`.`;
+      names.length > 1 ? console.error(`  ${C.yellow()}•${C.reset()} ${msg}`) : fail(msg);
+      continue;
+    }
+    if (skill.locked) {
+      const msg = `"${skill.slug}" is locked. ${upgradeMessage(skill.tier)}`;
+      names.length > 1 ? console.error(`  ${C.yellow()}•${C.reset()} ${msg}`) : fail(msg);
+      continue;
+    }
+    try {
+      const path = installSkill(skill, { agent: args.skillAgent, global: args.global, dir: args.dir, force: args.force });
+      console.log(`  ${C.green()}✓${C.reset()} Installed ${b(skill.slug)} for ${AGENTS[args.skillAgent].label}${names.length === 1 ? `\n    ${dim(path)}` : ""}`);
+      installed++;
+    } catch (e) {
+      names.length > 1 ? console.error(`  ${C.yellow()}•${C.reset()} ${skill.slug}: ${e.message}`) : fail(e.message);
+    }
+  }
+  if (names.length > 1) console.log(`\n  ${dim(`${installed} of ${names.length} installed`)}`);
+  console.log("");
+}
+
+/** `cqz dev set-pin | clear-pin | status` — manage developer mode on this machine. */
+async function runDev(args) {
+  const [sub] = args.paths;
+  const fail = (msg) => { console.error(`  ${msg}`); process.exit(1); };
+  if (sub === "set-pin") {
+    const first = await promptSecret("  New PIN: ").catch((e) => fail(e.message));
+    if (first.length < MIN_PIN_LENGTH) fail(`The PIN must be at least ${MIN_PIN_LENGTH} characters.`);
+    const again = await promptSecret("  Repeat PIN: ").catch((e) => fail(e.message));
+    if (first !== again) fail("The two PINs differ. Nothing was saved.");
+    setPin(first);
+    console.log(`\n  ${C.green()}✓${C.reset()} PIN saved ${dim(`(${devConfigPath()}, hashed)`)}\n`);
+    return;
+  }
+  if (sub === "clear-pin") {
+    console.log(clearPin() ? "\n  Developer mode PIN removed.\n" : "\n  No PIN was set.\n");
+    return;
+  }
+  if (!sub || sub === "status") {
+    const dir = wipSkillsDir();
+    console.log(`\n  PIN set:               ${hasPin() ? "yes" : "no"}\n  Unfinished skills in:  ${dir ?? "not found"}\n  Developer mode:        ${hasPin() && dir ? "available" : "not available"}\n`);
+    return;
+  }
+  // The commands below change what users can see, so they ask for the same PIN
+  // the studio's developer mode uses.
+  if (sub === "list" || sub === "allow" || sub === "disallow" || sub === "allow-pack" || sub === "disallow-pack") {
+    await devFromFlag();
+    const dir = wipSkillsDir();
+    if (sub === "list") {
+      const wip = listSkills({ dev: true }).filter((s) => s.stage === "wip");
+      console.log(`\n${b("Unfinished skills")} ${dim(`(${wip.filter((s) => s.enabled).length} of ${wip.length} allowed for users)`)}\n`);
+      for (const s of wip) console.log(`  ${s.enabled ? C.green() + "✓" + C.reset() : dim("·")} ${s.slug}`);
+      console.log("");
+      return;
+    }
+    const slugs = args.paths.slice(1);
+    if (!slugs.length) fail(`Usage: cqz dev ${sub} <${sub.endsWith("pack") ? "pack" : "skill"}...>`);
+    for (const slug of slugs) {
+      try {
+        if (sub.endsWith("-pack")) {
+          const r = allowPack(slug, sub === "allow-pack");
+          console.log(`  ${C.green()}✓${C.reset()} pack ${slug} ${dim(r.allowed ? `is now available to users (${r.skills.length} skills allowed with it)` : "is hidden from users again")}`);
+          continue;
+        }
+        setAllowed(dir, slug, sub === "allow");
+        console.log(`  ${C.green()}✓${C.reset()} ${slug} ${dim(sub === "allow" ? "is now available to users" : "is hidden from users again")}`);
+      } catch (e) { fail(e.message); }
+    }
+    console.log("");
+    return;
+  }
+  fail(`Unknown command "${sub}". Try: cqz dev set-pin | clear-pin | status | list | allow | disallow | allow-pack | disallow-pack`);
+}
+
+/**
+ * `cqz licence …` — the holder's side (add/status/remove) and the owner's side
+ * (keygen/issue). Issuing needs the private key, which lives wherever the owner
+ * put it and never in the repo.
+ */
+async function runLicence(args) {
+  const [sub] = args.paths;
+  const fail = (msg) => { console.error(`\n  ${msg}\n`); process.exit(1); };
+
+  if (!sub || sub === "status") {
+    const l = readLicence();
+    if (!licensingEnabled()) {
+      console.log(`\n  ${b("No paywall in this build")} ${dim("— every skill and pack is open.")}`);
+      console.log(`  ${dim("Run `cqz licence keygen` and rebuild to turn licensing on.")}\n`);
+      return;
+    }
+    console.log(`\n  Tier:     ${b(l.tier)}`);
+    if (l.sub) console.log(`  Issued to: ${l.sub}`);
+    if (l.exp) console.log(`  Expires:   ${new Date(l.exp * 1000).toISOString().slice(0, 10)}`);
+    if (!l.ok) console.log(`  ${dim(l.reason)}`);
+    console.log("");
+    return;
+  }
+
+  if (sub === "add") {
+    const key = args.paths[1];
+    if (!key) fail("Usage: cqz licence add <key>");
+    try {
+      const l = saveLicence(key);
+      console.log(`\n  ${C.green()}✓${C.reset()} ${b(l.tier)} licence saved${l.sub ? dim(` (${l.sub})`) : ""}\n`);
+    } catch (e) { fail(e.message); }
+    return;
+  }
+
+  if (sub === "remove") {
+    console.log(clearLicence() ? "\n  Licence removed.\n" : "\n  No licence was stored.\n");
+    return;
+  }
+
+  // ── owner ────────────────────────────────────────────────────────────────
+  if (sub === "keygen") {
+    const { publicKeyPem, privateKeyPem } = generateIssuerKeys();
+    const dir = join(homedir(), ".cqz");
+    const privPath = join(dir, "issuer-private.pem");
+    if (existsSync(privPath) && !args.force) fail(`${privPath} already exists. Re-issuing invalidates every key you have given out — pass --force if that is what you want.`);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(privPath, privateKeyPem, { mode: 0o600 });
+    writeFileSync(join(dir, "issuer-public.pem"), publicKeyPem, { mode: 0o644 });
+    console.log(`\n  ${C.green()}✓${C.reset()} Issuer keys written`);
+    console.log(`    private ${dim(privPath)} ${C.yellow()}keep this secret${C.reset()}`);
+    console.log(`    public  ${dim(join(dir, "issuer-public.pem"))}`);
+    console.log(`\n  ${b("To turn licensing on")}, put the public key in the build:`);
+    console.log(`    ${dim("cp ~/.cqz/issuer-public.pem <repo>/Licence/issuer-public.pem")}`);
+    console.log(`    ${dim("npm run build && (cd cli && node build.mjs)")}`);
+    console.log(`\n  ${dim("Until then there is no paywall — everything stays open.")}\n`);
+    return;
+  }
+
+  if (sub === "issue") {
+    if (!args.sub) fail("Who is it for? Usage: cqz licence issue --sub someone@example.com --tier pro");
+    const keyFile = args.keyFile || join(homedir(), ".cqz", "issuer-private.pem");
+    if (!existsSync(keyFile)) fail(`No issuer key at ${keyFile}. Run \`cqz licence keygen\` first.`);
+    let exp;
+    if (args.expires) {
+      const t = Date.parse(args.expires);
+      if (Number.isNaN(t)) fail("--expires wants a date like 2027-01-31.");
+      exp = Math.floor(t / 1000);
+    }
+    const key = issueLicence({ sub: args.sub, tier: args.tier ?? "skills", exp, privateKeyPem: readFileSync(keyFile, "utf8") });
+    console.log(`\n  ${b(args.tier ?? "skills")} licence for ${args.sub}${exp ? dim(` until ${args.expires}`) : ""}:\n`);
+    console.log(`  ${key}\n`);
+    console.log(`  ${dim("They run:")} cqz licence add ${key.slice(0, 12)}…\n`);
+    return;
+  }
+
+  fail(`Unknown command "${sub}". Try: cqz licence status | add <key> | remove | keygen | issue --sub <who> --tier <free|skills|pro>`);
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
 
@@ -1535,11 +1976,15 @@ async function main() {
   // fall through as a path and start auditing the current directory.
   if (args.version)    { console.log(CQZ_VERSION); process.exit(0); }
   if (args.help)       { printHelp();   process.exit(0); }
+  if (args.command === "check") { await runCheck(args); return; }
   if (args.command === "remediate") { await runRemediate(args); return; }
   if (args.command === "pr-review") { await runPrReview(args); return; }
   if (args.listStacks) { printStacks(); process.exit(0); }
   if (args.command === "mcp-config") { printMcpConfig(args.paths[0]); process.exit(0); }
   if (args.command === "serve")      { await runServe(args); return; }
+  if (args.command === "skill")      { await runSkill(args); return; }
+  if (args.command === "dev")        { await runDev(args); return; }
+  if (args.command === "licence")    { await runLicence(args); return; }
   if (args.readReport) {
     const report = printReportSummary(args.readReport);
     if (args.open && report) {

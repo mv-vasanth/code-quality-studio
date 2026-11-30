@@ -1,0 +1,22 @@
+{
+  "name": "@cqzskills/cli",
+  "version": "1.0.0",
+  "description": "Install Code Quality Zone agent skills: npx @cqzskills/cli add playwright-e2e",
+  "type": "module",
+  "bin": { "cqzskills": "bin/cli.js" },
+  "files": ["bin/", "lib/", "skills/", "packs/", "README.md", "THIRD-PARTY-LICENSE-qaskills.txt"],
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "prepack": "node scripts/sync.mjs",
+    "test": "node scripts/sync.mjs && node scripts/gating.mjs && node scripts/sync.mjs --all && node scripts/smoke.mjs && node scripts/sync.mjs"
+  },
+  "keywords": ["skills", "claude-code", "cursor", "copilot", "windsurf", "playwright", "testing", "qa"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mv-vasanth/code-quality-studio.git",
+    "directory": "skills-cli"
+  },
+  "publishConfig": { "access": "public" },
+  "engines": { "node": ">=18.0.0" },
+  "license": "MIT"
+}

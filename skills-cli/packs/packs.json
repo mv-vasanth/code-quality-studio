@@ -1,0 +1,32 @@
+[
+  {
+    "slug": "playwright-suite",
+    "name": "Complete Playwright Suite",
+    "description": "Everything you need for Playwright testing — E2E, API, visual regression, and accessibility.",
+    "featured": true,
+    "skills": [
+      "playwright-api",
+      "puppeteer-automation",
+      "agent-browser",
+      "dead-link-detector",
+      "console-error-hunter",
+      "responsive-layout-breaker",
+      "notification-spam-detector",
+      "error-boundary-tester",
+      "websocket-bug-finder",
+      "dark-mode-bug-finder",
+      "auth-bypass-tester",
+      "memory-leak-detector",
+      "localization-bug-finder",
+      "stale-cache-finder",
+      "race-condition-finder",
+      "search-quality-tester",
+      "angry-user-simulator",
+      "empty-state-reviewer"
+    ],
+    "omitted": [
+      "lighthouse-performance",
+      "timezone-bug-hunter"
+    ]
+  }
+]

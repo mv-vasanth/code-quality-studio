@@ -59,7 +59,7 @@ function send(res, status, body, origin) {
     "content-length": Buffer.byteLength(payload),
     ...(origin ? {
       "access-control-allow-origin": origin,
-      "access-control-allow-headers": "content-type, x-cqz-token, x-cqs-token",
+      "access-control-allow-headers": "content-type, x-cqz-token, x-cqs-token, x-cqz-dev",
       "access-control-allow-methods": "GET, POST, OPTIONS",
       "vary": "Origin",
     } : {}),
@@ -154,6 +154,9 @@ export function startLocalServer(handlers, opts = {}) {
         // So the studio renders the add-ons panel only when the server it is
         // talking to actually has one.
         addons: Boolean(handlers.addons),
+        skills: Boolean(handlers.skills),
+        // The picker needs to know where it may offer to install.
+        home: opts.home ?? null,
       }, corsOrigin);
     }
 
@@ -200,6 +203,117 @@ export function startLocalServer(handlers, opts = {}) {
           if (!fn) return send(res, 404, { error: `Unknown action: ${action}` }, corsOrigin);
           const out = await fn(id, body);
           return send(res, out.ok === false ? 400 : 200, out, corsOrigin);
+        }
+        return send(res, 405, { error: `${req.method} not allowed here` }, corsOrigin);
+      }
+
+      // Developer mode. The PIN is checked here, never in the browser, and a
+      // correct one returns a short-lived session token the page sends back as
+      // x-cqz-dev. Nothing is revealed about whether developer mode exists on a
+      // machine where it is not set up.
+      const devToken = req.headers["x-cqz-dev"];
+      const dev = Boolean(handlers.dev?.isValid(devToken));
+      // What this machine's licence unlocks. Read here, not sent by the page:
+      // a tier the browser could claim would be no gate at all.
+      const held = handlers.licence ? handlers.licence.status().tier : "free";
+
+      // Lists subfolders for the project-picker in the browser. Needs no
+      // --allow-write — listing is read-only; writing into a folder still
+      // goes through /skills/install, which does require it.
+      if (url.pathname === "/fs/list" && req.method === "GET" && handlers.fs) {
+        try { return send(res, 200, handlers.fs.list(url.searchParams.get("dir")), corsOrigin); }
+        catch (e) { return send(res, 400, { error: e.message }, corsOrigin); }
+      }
+
+      if (url.pathname.startsWith("/licence") && handlers.licence) {
+        const action = url.pathname.split("/")[2];
+        if (!action && req.method === "GET") return send(res, 200, handlers.licence.status(), corsOrigin);
+        if (action === "add" && req.method === "POST") {
+          try { return send(res, 200, handlers.licence.add({ key: body.key }), corsOrigin); }
+          catch (e) { return send(res, 400, { error: e.message }, corsOrigin); }
+        }
+        if (action === "remove" && req.method === "POST") return send(res, 200, handlers.licence.remove(), corsOrigin);
+        return send(res, 405, { error: `${req.method} not allowed here` }, corsOrigin);
+      }
+
+      if (url.pathname.startsWith("/dev/") && handlers.dev) {
+        const action = url.pathname.split("/")[2];
+        if (action === "status" && req.method === "GET") return send(res, 200, handlers.dev.status(devToken), corsOrigin);
+        if (action === "unlock" && req.method === "POST") {
+          const out = handlers.dev.unlock(String(body.pin ?? ""));
+          return send(res, out.ok ? 200 : out.status, out.ok ? { token: out.token, expiresAt: out.expiresAt } : { error: out.error, retryAfterMs: out.retryAfterMs }, corsOrigin);
+        }
+        if (action === "lock" && req.method === "POST") return send(res, 200, handlers.dev.lock(devToken), corsOrigin);
+        if (action === "allow" && req.method === "POST") {
+          if (!dev) return send(res, 403, { error: "Developer mode is locked." }, corsOrigin);
+          return send(res, 200, handlers.dev.allow({ slug: body.slug, allowed: body.allowed }), corsOrigin);
+        }
+        if (action === "allow-pack" && req.method === "POST") {
+          if (!dev) return send(res, 403, { error: "Developer mode is locked." }, corsOrigin);
+          return send(res, 200, handlers.dev.allowPack({ slug: body.slug, allowed: body.allowed }), corsOrigin);
+        }
+        return send(res, 404, { error: `No such endpoint: ${req.method} ${url.pathname}` }, corsOrigin);
+      }
+
+      if (url.pathname.startsWith("/packs") && handlers.packs) {
+        const action = url.pathname.split("/")[2];
+        if (!action && req.method === "GET") return send(res, 200, { packs: handlers.packs.list({ dev, held }) }, corsOrigin);
+        if (action === "edit" && req.method === "POST") {
+          if (!dev) return send(res, 403, { error: "Developer mode is locked." }, corsOrigin);
+          return send(res, 200, { pack: handlers.packs.edit({ slug: body.slug, patch: body.patch }) }, corsOrigin);
+        }
+        return send(res, 405, { error: `${req.method} not allowed here` }, corsOrigin);
+      }
+
+      // The studio's wording: anyone may read it, only developer mode may change it.
+      if (url.pathname.startsWith("/content") && handlers.content) {
+        const action = url.pathname.split("/")[2];
+        if (!action && req.method === "GET") return send(res, 200, { content: handlers.content.read() }, corsOrigin);
+        if (action === "edit" && req.method === "POST") {
+          if (!dev) return send(res, 403, { error: "Developer mode is locked." }, corsOrigin);
+          return send(res, 200, { content: handlers.content.write({ overrides: body.overrides }) }, corsOrigin);
+        }
+        return send(res, 405, { error: `${req.method} not allowed here` }, corsOrigin);
+      }
+
+      // Skills. Listing and saving to the user's own library (~/.cqz/skills)
+      // are harmless; writing into the project is not, so install honours
+      // --allow-write like remediate does, and only ever targets the
+      // directory `cqz serve` was started in — never a path from the request.
+      if (url.pathname.startsWith("/skills") && handlers.skills) {
+        const action = url.pathname.split("/")[2];
+        if (!action && req.method === "GET") {
+          return send(res, 200, { skills: handlers.skills.list({ dev, held }) }, corsOrigin);
+        }
+        // GET /skills/<slug> — one skill's full text.
+        if (action && req.method === "GET" && !["add", "edit", "draft", "draft-reset", "remove", "install"].includes(action)) {
+          return send(res, 200, handlers.skills.get({ slug: decodeURIComponent(action), dev, held }), corsOrigin);
+        }
+        if (req.method === "POST" && action === "add") {
+          return send(res, 200, { skill: handlers.skills.add(body) }, corsOrigin);
+        }
+        // Drafts are a user's own copy, so they need no developer session —
+        // only a skill that has actually been released (checked in the handler).
+        if (req.method === "POST" && action === "draft") {
+          return send(res, 200, handlers.skills.draft({ slug: body.slug, content: body.content, dev }), corsOrigin);
+        }
+        if (req.method === "POST" && action === "draft-reset") {
+          return send(res, 200, handlers.skills.draftReset({ slug: body.slug, dev }), corsOrigin);
+        }
+        if (req.method === "POST" && action === "edit") {
+          if (!dev) return send(res, 403, { error: "Developer mode is locked." }, corsOrigin);
+          return send(res, 200, handlers.skills.edit({ slug: body.slug, content: body.content }), corsOrigin);
+        }
+        if (req.method === "POST" && action === "remove") {
+          return send(res, 200, { removed: handlers.skills.remove(body) }, corsOrigin);
+        }
+        if (req.method === "POST" && action === "install") {
+          if (!allowWrite) {
+            return send(res, 403, {
+              error: "This server was started without --allow-write, so it cannot write into the project. Download the skill instead, or restart with --allow-write.",
+            }, corsOrigin);
+          }
+          return send(res, 200, handlers.skills.install({ ...body, dev, held }), corsOrigin);
         }
         return send(res, 405, { error: `${req.method} not allowed here` }, corsOrigin);
       }

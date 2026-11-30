@@ -81,3 +81,58 @@ export function assertNoRuntimeImports(metafile, { allow = [] } = {}) {
     process.exit(1);
   }
 }
+
+/**
+ * The skills a build embeds: everything in Skills/ (published) plus any
+ * unfinished skill the owner has allowed in Skills-wip/allowed.json. Anything
+ * else stays out of the artefact entirely — that, not the PIN, is what keeps
+ * unfinished work private.
+ */
+export function readSkills() {
+  const out = {};
+  const take = (dir, only) => {
+    if (!existsSync(dir)) return;
+    for (const f of readdirSync(dir)) {
+      if (!/\.SKILL\.md$/i.test(f)) continue;
+      const slug = f.replace(/\.SKILL\.md$/i, "");
+      if (only && !only.has(slug)) continue;
+      out[slug] = readFileSync(join(dir, f), "utf8");
+    }
+  };
+  take(join(__dirname, "..", "Skills"));
+  const wip = join(__dirname, "..", "Skills-wip");
+  const allowedFile = join(wip, "allowed.json");
+  if (existsSync(allowedFile)) take(wip, new Set(JSON.parse(readFileSync(allowedFile, "utf8"))));
+  return out;
+}
+
+/**
+ * Packs the owner has allowed (Skills-wip/allowed-packs.json), narrowed to the
+ * embedded skills — a pack never names a hidden one.
+ */
+export function readPacks() {
+  const file = join(__dirname, "..", "Packs", "packs.json");
+  const allowedFile = join(__dirname, "..", "Skills-wip", "allowed-packs.json");
+  if (!existsSync(file)) return [];
+  const allowed = new Set(existsSync(allowedFile) ? JSON.parse(readFileSync(allowedFile, "utf8")) : []);
+  const have = new Set(Object.keys(readSkills()));
+  return JSON.parse(readFileSync(file, "utf8"))
+    .filter((p) => allowed.has(p.slug))
+    .map((p) => ({ ...p, skills: p.skills.filter((s) => have.has(s)) }))
+    .filter((p) => p.skills.length);
+}
+
+/** Content/studio.json — the owner's wording changes, if any. */
+export function readContentOverrides() {
+  const file = join(__dirname, "..", "Content", "studio.json");
+  if (!existsSync(file)) return {};
+  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return {}; }
+}
+
+export function skillDefines() {
+  return {
+    __CQZ_SKILLS__: JSON.stringify(readSkills()),
+    __CQZ_PACKS__: JSON.stringify(readPacks()),
+    __CQZ_CONTENT__: JSON.stringify(readContentOverrides()),
+  };
+}

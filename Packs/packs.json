@@ -1,0 +1,329 @@
+[
+  {
+    "slug": "playwright-suite",
+    "name": "Complete Playwright Suite",
+    "description": "Everything you need for Playwright testing \u2014 E2E, API, visual regression, and accessibility.",
+    "featured": true,
+    "skills": [
+      "playwright-api",
+      "puppeteer-automation",
+      "agent-browser",
+      "dead-link-detector",
+      "console-error-hunter",
+      "responsive-layout-breaker",
+      "notification-spam-detector",
+      "error-boundary-tester",
+      "websocket-bug-finder",
+      "dark-mode-bug-finder",
+      "auth-bypass-tester",
+      "memory-leak-detector",
+      "localization-bug-finder",
+      "stale-cache-finder",
+      "race-condition-finder",
+      "search-quality-tester",
+      "angry-user-simulator",
+      "empty-state-reviewer"
+    ],
+    "omitted": [
+      "lighthouse-performance",
+      "timezone-bug-hunter"
+    ]
+  },
+  {
+    "slug": "api-testing-toolkit",
+    "name": "API Testing Toolkit",
+    "description": "Comprehensive API testing with REST, GraphQL, contract testing, and performance.",
+    "featured": true,
+    "skills": [
+      "rest-assured-api",
+      "playwright-api",
+      "postman-api",
+      "supertest-api",
+      "contract-testing-pact",
+      "api-contract-validator",
+      "contract-test-generator",
+      "api-testing-rest",
+      "api-gateway-testing",
+      "codeception-testing"
+    ],
+    "omitted": [
+      "graphql-testing",
+      "api-schema-evolution",
+      "api-versioning-testing",
+      "api-fuzzing",
+      "api-backward-compatibility",
+      "express-testing",
+      "fastapi-testing",
+      "flask-testing",
+      "grpc-testing",
+      "nestjs-testing"
+    ]
+  },
+  {
+    "slug": "performance-suite",
+    "name": "Performance & Load Testing",
+    "description": "Load test your applications with k6 and JMeter, plus CI/CD integration.",
+    "featured": false,
+    "skills": [
+      "k6-performance",
+      "jmeter-load",
+      "artillery-load",
+      "memory-leak-detector",
+      "n-plus-one-query-detector",
+      "page-speed-critic",
+      "loading-state-tester",
+      "performance-test-scenario-generator",
+      "audit-website",
+      "api-gateway-testing",
+      "browser-use"
+    ],
+    "omitted": [
+      "lighthouse-performance",
+      "ai-model-testing",
+      "ar-vr-testing",
+      "artillery-load-testing",
+      "api-rate-limit-testing",
+      "cdn-cache-testing",
+      "canary-deployment-testing",
+      "database-performance-testing",
+      "edge-computing-testing"
+    ]
+  },
+  {
+    "slug": "security-compliance",
+    "name": "Security & Compliance",
+    "description": "OWASP security testing and accessibility compliance in one pack.",
+    "featured": false,
+    "skills": [
+      "owasp-security",
+      "auth-bypass-tester",
+      "negative-test-generator",
+      "code-review-excellence"
+    ],
+    "omitted": [
+      "afl-fuzzing",
+      "api-fuzzing",
+      "authentication-testing",
+      "authorization-testing",
+      "api-rate-limit-testing",
+      "cargo-fuzz-testing",
+      "blockchain-smart-contract-testing",
+      "burpsuite-security",
+      "codeql-security",
+      "cookie-session-testing",
+      "cors-security-testing",
+      "compliance-as-code",
+      "csp-security-testing",
+      "dependency-vulnerability-scanner",
+      "file-upload-testing",
+      "hipaa-compliance-testing"
+    ]
+  },
+  {
+    "slug": "mobile-testing-kit",
+    "name": "Mobile Testing Kit",
+    "description": "Mobile app testing automation for iOS and Android with Appium and cross-platform tools.",
+    "featured": false,
+    "skills": [
+      "appium-mobile",
+      "bug-report-writing",
+      "agent-browser",
+      "detox-mobile",
+      "maestro-mobile",
+      "mobile-gesture-tester",
+      "code-review-excellence",
+      "playwright-skill-enhanced",
+      "playwright-mobile-web",
+      "test-driven-development"
+    ],
+    "omitted": [
+      "espresso-android",
+      "detox-react-native",
+      "flutter-testing",
+      "i18n-testing",
+      "kotlin-testing",
+      "mobile-accessibility-testing",
+      "network-latency-testing",
+      "responsive-testing-automation",
+      "swift-testing",
+      "voice-assistant-testing"
+    ]
+  },
+  {
+    "slug": "full-stack-qa",
+    "name": "Full Stack QA",
+    "description": "A curated mix of the best featured QA skills across all testing types.",
+    "featured": true,
+    "skills": [
+      "k6-performance",
+      "owasp-security",
+      "cypress-e2e",
+      "jest-unit",
+      "vitest-testing",
+      "puppeteer-automation",
+      "agent-browser"
+    ],
+    "omitted": [
+      "react-testing-library"
+    ]
+  },
+  {
+    "slug": "visual-accessibility-suite",
+    "name": "Visual & Accessibility Suite",
+    "description": "Catch visual regressions and accessibility failures across themes, breakpoints and devices.",
+    "featured": true,
+    "skills": [
+      "playwright-visual-ai",
+      "visual-regression",
+      "axe-accessibility",
+      "accessibility-auditor",
+      "responsive-layout-breaker",
+      "dark-mode-bug-finder"
+    ],
+    "omitted": [
+      "lighthouse-performance",
+      "snapshot-testing",
+      "storybook-testing",
+      "mobile-accessibility-testing"
+    ]
+  },
+  {
+    "slug": "ai-llm-testing",
+    "name": "AI & LLM Testing",
+    "description": "Evaluate, red-team and observe LLM apps, RAG pipelines and AI agents.",
+    "featured": true,
+    "skills": [
+      "ai-agent-eval",
+      "rag-regression-testing",
+      "ragas-rag-evaluation",
+      "promptfoo-llm-red-teaming",
+      "prompt-testing",
+      "langfuse-llm-observability",
+      "openai-evals-trace-grading",
+      "mcp-server-testing",
+      "ai-test-orchestration",
+      "ai-system-quality-engineer",
+      "agentic-testing"
+    ]
+  },
+  {
+    "slug": "bdd-toolkit",
+    "name": "BDD Toolkit",
+    "description": "Behaviour-driven development across Cucumber, SpecFlow, Behave, Behat, Gauge and Robot Framework.",
+    "featured": false,
+    "skills": [
+      "bdd-cucumber",
+      "specflow-testing",
+      "behave-bdd-testing",
+      "behat-bdd-testing",
+      "gauge-testing",
+      "robot-framework-testing",
+      "istqb-test-design-techniques"
+    ]
+  },
+  {
+    "slug": "javascript-unit-testing",
+    "name": "JavaScript Unit Testing",
+    "description": "Unit and component testing for JavaScript frameworks with Jest, Vitest, Mocha and Testing Library.",
+    "featured": false,
+    "skills": [
+      "jest-unit",
+      "vitest-testing",
+      "jest-mocking-patterns",
+      "vue-testing-utils",
+      "mocha-testing",
+      "msw-mocking",
+      "tdd-patterns"
+    ],
+    "omitted": [
+      "react-testing-library",
+      "angular-testing",
+      "snapshot-testing"
+    ]
+  },
+  {
+    "slug": "ci-reporting-pack",
+    "name": "CI & Reporting",
+    "description": "Faster, steadier pipelines: sharding, flaky-test control, coverage and dashboards.",
+    "featured": false,
+    "skills": [
+      "cicd-pipeline",
+      "cicd-pipeline-advanced",
+      "ci-test-sharding-parallelization",
+      "test-reporting-dashboards",
+      "allure-report-generator",
+      "flaky-test-doctor",
+      "flaky-test-quarantine",
+      "ci-pipeline-optimizer",
+      "code-coverage",
+      "pr-test-impact-analyzer",
+      "pr-test-coverage-review"
+    ]
+  },
+  {
+    "slug": "test-planning-management",
+    "name": "Test Planning & Management",
+    "description": "Plans, strategies, test cases and bug reports \u2014 plus the tools teams track them in.",
+    "featured": false,
+    "skills": [
+      "test-plan-generation",
+      "test-strategy-design",
+      "test-case-generator-user-stories",
+      "bug-report-writing",
+      "testrail-test-management",
+      "xray-zephyr-jira-testing",
+      "release-readiness-checklist",
+      "session-based-exploratory-testing",
+      "boundary-value-generator",
+      "negative-test-generator"
+    ]
+  },
+  {
+    "slug": "java-qa-pack",
+    "name": "Java QA Pack",
+    "description": "Selenium, REST Assured, JUnit 5 and containers for Java test automation.",
+    "featured": false,
+    "skills": [
+      "selenium-java",
+      "selenium-advance-pom",
+      "restassured-api-framework",
+      "rest-assured-api",
+      "junit5-testing",
+      "selenide-testing",
+      "docker-testcontainers"
+    ]
+  },
+  {
+    "slug": "python-qa-pack",
+    "name": "Python QA Pack",
+    "description": "Pytest, unittest and BDD patterns for Python test suites.",
+    "featured": false,
+    "skills": [
+      "pytest-patterns",
+      "pytest-best-practices",
+      "python-testing-patterns",
+      "python-unittest",
+      "behave-bdd-testing"
+    ]
+  },
+  {
+    "slug": "bug-hunters",
+    "name": "Bug Hunters",
+    "description": "Skills that go looking for trouble: races, leaks, time zones, broken forms and angry users.",
+    "featured": true,
+    "skills": [
+      "console-error-hunter",
+      "race-condition-finder",
+      "memory-leak-detector",
+      "dead-link-detector",
+      "form-validation-breaker",
+      "angry-user-simulator",
+      "websocket-bug-finder",
+      "responsive-layout-breaker",
+      "n-plus-one-query-detector"
+    ],
+    "omitted": [
+      "timezone-bug-hunter"
+    ]
+  }
+]

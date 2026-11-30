@@ -203,7 +203,7 @@
 <div class="page-header">
   <div>
     <h1>🔧 cqz — Admin &amp; Packaging Cheat Sheet</h1>
-    <div class="sub">For maintainers: build, package, publish, and distribute cqz offline</div>
+    <div class="sub">For maintainers: build, package, publish and distribute cqz offline — and control which skills users can see</div>
   </div>
   <div style="background:#b45309;border-radius:8px;padding:8px 18px;text-align:center">
     <div style="font-size:10px;color:#fef3c7;margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px">Offline install artefact</div>
@@ -212,7 +212,7 @@
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
     <div class="verify-box">✅ Verify: <code>cqz --list-stacks</code></div>
-    <div class="badge">v2.1.0</div>
+    <div class="badge">v2.6.0</div>
   </div>
 </div>
 <div class="section-bar">
@@ -408,8 +408,355 @@
   </div>
 
 </div>
+
+<div class="page">
+<div class="section-bar">
+  <h2>C · Skills, Packs &amp; Developer Mode</h2>
+  <span class="step">Publish agent skills · keep unfinished work private · release it when it is ready</span>
+</div>
+<div class="grid">
+
+  <!-- HOW VISIBILITY WORKS -->
+  <div class="card" style="border-top:3px solid #b45309;">
+    <div class="card-head" style="background:#b45309;color:#fff;">🔒 What users can see</div>
+    <div class="card-body">
+      <div style="font-size:10px;color:#475569;margin-bottom:6px">
+        Two folders in the repo. Which one a skill sits in decides who can see it — not a flag in the UI.
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:10px;margin-bottom:6px">
+        <tr style="background:#f1f5f9">
+          <th style="text-align:left;padding:4px 6px;border:1px solid #e2e8f0">Folder</th>
+          <th style="text-align:left;padding:4px 6px;border:1px solid #e2e8f0">Who sees it</th>
+        </tr>
+        <tr>
+          <td style="padding:4px 6px;border:1px solid #e2e8f0"><code>Skills/</code></td>
+          <td style="padding:4px 6px;border:1px solid #e2e8f0">Everyone. Published.</td>
+        </tr>
+        <tr>
+          <td style="padding:4px 6px;border:1px solid #e2e8f0"><code>Skills-wip/</code></td>
+          <td style="padding:4px 6px;border:1px solid #e2e8f0">You only — unless listed in <code>allowed.json</code></td>
+        </tr>
+      </table>
+      <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 9px;margin-bottom:6px">
+        <div style="font-size:10px;font-weight:800;color:#92400e;margin-bottom:3px">⚠ THE FOLDER IS THE PRIVACY, NOT THE PIN</div>
+        <div style="font-size:10px;color:#7c2d12">
+          A build embeds <code>Skills/</code> plus whatever <code>Skills-wip/allowed.json</code> names. Anything else is absent from the artefact, so no user can reach it however they poke at the page.
+        </div>
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">THE TWO ALLOW-LISTS</div>
+      <div class="code-block" style="font-size:9.5px;margin-bottom:0">
+        <span class="cmt">Skills-wip/allowed.json       # skills users may see</span><br>
+        <span class="cmt">Skills-wip/allowed-packs.json # packs users may see</span><br>
+        <span class="cmt"># Sorted slug arrays. Edit from the UI or the CLI,</span><br>
+        <span class="cmt"># never by hand mid-run.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEVELOPER MODE -->
+  <div class="card" style="border-top:3px solid #6366f1;">
+    <div class="card-head" style="background:#6366f1;color:#fff;">🔑 Developer mode</div>
+    <div class="card-body">
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">ONE-TIME SETUP (THIS MACHINE)</div>
+      <div class="code-block" style="font-size:10px">
+        <span class="cmd">cqz dev set-pin</span><br>
+        <span class="cmt"># asked twice, never echoed; 6 chars min</span><br>
+        <span class="cmt"># → ~/.cqz/dev.json  (scrypt hash, mode 600)</span>
+      </div>
+      <div style="font-size:10px;color:#475569;margin-bottom:6px">
+        The PIN is never in the repo, a build or an env file. A machine with no <code>dev.json</code> has no developer mode at all.
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">UNLOCK IN THE STUDIO</div>
+      <div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:6px;padding:6px 9px;margin-bottom:6px;font-size:10px;color:#3730a3">
+        Tap the <strong>v…</strong> version label <strong>8 times</strong> — it now lives in the global footer (every screen), not only inside Skills — then type the PIN into the unlabelled field that appears.
+        Unfinished skills then appear with an <em>In progress</em> badge, an <strong>Allowed for users</strong> switch and an <strong>✎ Edit markdown</strong> button.
+        Nothing on the page names this mode before the gesture is used, and a session unlocked anywhere is unlocked everywhere — no reload needed.
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">EDIT BEFORE RELEASE</div>
+      <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:6px 9px;margin-bottom:6px;font-size:10px;color:#166534">
+        <strong>✎ Edit markdown</strong> on a skill's page opens the raw <code>SKILL.md</code> and saves it straight back to the repo file — for fixing a name, stripping a licence block or any other change before users download it. <code>name:</code> and <code>description:</code> are required; the save is refused without them.
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">OTHER COMMANDS</div>
+      <div class="code-block" style="font-size:9.5px;margin-bottom:6px">
+        <span class="cmd">cqz dev status</span>&nbsp;&nbsp;<span class="cmt"># is it set up here?</span><br>
+        <span class="cmd">cqz skill list --dev</span>&nbsp;<span class="cmt"># asks for the PIN</span>
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">FORGOT YOUR PIN?</div>
+      <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 9px;font-size:10px;color:#92400e">
+        <code>clear-pin</code> never asks for the old PIN — running it from a terminal is itself the proof you are the machine's owner. Takes effect at once; the PIN file is read fresh on every check, so no restart is needed.
+      </div>
+      <div class="code-block" style="font-size:10px;margin-top:6px;margin-bottom:0">
+        <span class="cmd">node cli/dist/cqz.js dev clear-pin</span><br>
+        <span class="cmd">node cli/dist/cqz.js dev set-pin</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RELEASING -->
+  <div class="card" style="border-top:3px solid #059669;">
+    <div class="card-head" style="background:#059669;color:#fff;">🚀 Releasing a skill or pack</div>
+    <div class="card-body">
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">FROM THE TERMINAL (SAME PIN)</div>
+      <div class="code-block" style="font-size:10px">
+        <span class="cmd">cqz dev list</span><br>
+        <span class="cmt"># ✓ = already available to users</span><br>
+        <span class="cmd">cqz dev allow playwright-api</span><br>
+        <span class="cmd">cqz dev disallow playwright-api</span><br><br>
+        <span class="cmt"># a pack, and every unfinished skill in it:</span><br>
+        <span class="cmd">cqz dev allow-pack playwright-suite</span><br>
+        <span class="cmd">cqz dev disallow-pack playwright-suite</span>
+      </div>
+      <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:6px 9px;margin-bottom:6px;font-size:10px;color:#166534">
+        <strong>Takes effect at once.</strong> The running server reads the allow-list on every request — no restart, no rebuild. Withdrawing a pack leaves its skills allowed; they may belong to other packs.
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">THEN REBUILD SO ARTEFACTS MATCH</div>
+      <div class="code-block" style="font-size:9.5px;margin-bottom:0">
+        <span class="cmd">npm run build</span>&nbsp;&nbsp;<span class="cmt"># studio (runs `catalog` first)</span><br>
+        <span class="cmd">cd cli &amp;&amp; node build.mjs</span>&nbsp;<span class="cmt"># cqz binary</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="grid" style="margin-top:10px">
+
+  <!-- SKILLS CLI -->
+  <div class="card col-span-2" style="border-top:3px solid #2563eb;">
+    <div class="card-head" style="background:#2563eb;color:#fff;">📦 @cqzskills/cli — the installer users run</div>
+    <div class="card-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div>
+          <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">WHAT USERS RUN</div>
+          <div class="code-block" style="font-size:10px;margin-bottom:6px">
+            <span class="cmd">npx @cqzskills/cli add playwright-e2e</span><br>
+            <span class="cmd">npx @cqzskills/cli add playwright-suite</span><br>
+            <span class="cmt"># a pack: every skill in it</span><br>
+            <span class="cmd">npx @cqzskills/cli list</span> | <span class="cmd">packs</span>
+          </div>
+          <div style="font-size:10px;color:#475569">
+            Detects Claude&nbsp;Code, Cursor, Copilot and Windsurf in the project and writes the skill where that agent reads it. No dependencies, no network.
+          </div>
+        </div>
+        <div>
+          <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">PUBLISHING (MAINTAINERS)</div>
+          <div class="code-block" style="font-size:10px;margin-bottom:6px">
+            <span class="cmd">cd skills-cli</span><br>
+            <span class="cmd">npm test</span>&nbsp;&nbsp;<span class="cmt"># sync + gating + smoke</span><br>
+            <span class="cmd">npm publish</span>&nbsp;<span class="cmt"># prepack re-syncs first</span>
+          </div>
+          <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:6px 9px;font-size:10px;color:#7f1d1d">
+            <strong>scripts/gating.mjs</strong> fails the build if the package contains a skill or pack you have not allowed. Do not remove it — it is the last check before anything leaves the machine.
+          </div>
+        </div>
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin:8px 0 4px">WHERE EACH AGENT READS A SKILL</div>
+      <table style="width:100%;border-collapse:collapse;font-size:9.5px">
+        <tr style="background:#f1f5f9">
+          <th style="text-align:left;padding:3px 6px;border:1px solid #e2e8f0">claude-code</th>
+          <th style="text-align:left;padding:3px 6px;border:1px solid #e2e8f0">cursor</th>
+          <th style="text-align:left;padding:3px 6px;border:1px solid #e2e8f0">github-copilot</th>
+          <th style="text-align:left;padding:3px 6px;border:1px solid #e2e8f0">windsurf</th>
+        </tr>
+        <tr>
+          <td style="padding:3px 6px;border:1px solid #e2e8f0"><code>.claude/skills/&lt;slug&gt;/SKILL.md</code></td>
+          <td style="padding:3px 6px;border:1px solid #e2e8f0"><code>.cursor/rules/&lt;slug&gt;.mdc</code></td>
+          <td style="padding:3px 6px;border:1px solid #e2e8f0"><code>.github/instructions/&lt;slug&gt;.instructions.md</code></td>
+          <td style="padding:3px 6px;border:1px solid #e2e8f0"><code>.windsurf/rules/&lt;slug&gt;.md</code></td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ADDING A SKILL -->
+  <div class="card" style="border-top:3px solid #0f172a;">
+    <div class="card-head" style="background:#0f172a;color:#fff;">✍️ Adding a skill</div>
+    <div class="card-body">
+      <div style="font-size:10px;color:#475569;margin-bottom:6px">
+        Drop <code>&lt;slug&gt;.SKILL.md</code> into <code>Skills-wip/</code>. Slugs are lowercase-hyphen — they become folder and file names.
+      </div>
+      <div class="code-block" style="font-size:9.5px;margin-bottom:6px">
+        <span class="cmt">---</span><br>
+        <span class="cmt">name: My Skill</span><br>
+        <span class="cmt">description: what it is for</span><br>
+        <span class="cmt">version: 1.0.0</span><br>
+        <span class="cmt">author: vasantharajan mv</span><br>
+        <span class="cmt">testingTypes: [e2e]</span><br>
+        <span class="cmt">frameworks: [playwright]</span><br>
+        <span class="cmt">languages: [typescript]</span><br>
+        <span class="cmt">domains: [web]</span><br>
+        <span class="cmt">agents: [claude-code, cursor]</span><br>
+        <span class="cmt">---</span>
+      </div>
+      <div style="font-size:10px;color:#475569;margin-bottom:6px">
+        The four list fields become the studio's filters, so a new framework adds its own filter. <code>agents:</code> drives the per-agent pages.
+      </div>
+      <div class="code-block" style="font-size:9.5px;margin-bottom:0">
+        <span class="cmd">npm test</span>&nbsp;<span class="cmt"># checks frontmatter, slugs,</span><br>
+        <span class="cmt"># allow-lists, packs and the dev-mode gate</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<div class="page">
+
+<div class="page">
+<div class="section-bar">
+  <h2>D · Licensing &amp; Paid Tiers</h2>
+  <span class="step">Who may use what · issuing keys · where the private key lives</span>
+</div>
+<div class="grid">
+
+  <!-- TIERS -->
+  <div class="card" style="border-top:3px solid #6366f1;">
+    <div class="card-head" style="background:#6366f1;color:#fff;">🎟 The three tiers</div>
+    <div class="card-body">
+      <table style="width:100%;border-collapse:collapse;font-size:10px;margin-bottom:7px">
+        <tr style="background:#f1f5f9">
+          <th style="text-align:left;padding:4px 6px;border:1px solid #e2e8f0">Tier</th>
+          <th style="text-align:left;padding:4px 6px;border:1px solid #e2e8f0">Grants</th>
+        </tr>
+        <tr><td style="padding:4px 6px;border:1px solid #e2e8f0"><code>free</code></td>
+            <td style="padding:4px 6px;border:1px solid #e2e8f0">Skills marked <code>tier: free</code>. No packs.</td></tr>
+        <tr><td style="padding:4px 6px;border:1px solid #e2e8f0"><code>skills</code></td>
+            <td style="padding:4px 6px;border:1px solid #e2e8f0">Every individual skill. Packs stay locked.</td></tr>
+        <tr><td style="padding:4px 6px;border:1px solid #e2e8f0"><code>pro</code></td>
+            <td style="padding:4px 6px;border:1px solid #e2e8f0">Everything, packs included.</td></tr>
+      </table>
+      <div style="font-size:10px;color:#475569;margin-bottom:6px">
+        A skill with no <code>tier:</code> defaults to <strong>skills</strong>; a pack with none defaults to <strong>pro</strong>. That is the "packs cost more" rule. Override either per item in its frontmatter or in <code>Packs/packs.json</code>.
+      </div>
+      <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:6px 9px;font-size:10px;color:#166534">
+        <strong>Locked ≠ hidden.</strong> A locked skill still shows its name, description and tags so people can see what a licence buys. Only the markdown is withheld, and install is refused.
+      </div>
+    </div>
+  </div>
+
+  <!-- KEYGEN -->
+  <div class="card" style="border-top:3px solid #b45309;">
+    <div class="card-head" style="background:#b45309;color:#fff;">🔑 Issuer keys (owner only)</div>
+    <div class="card-body">
+      <div class="code-block" style="font-size:10px">
+        <span class="cmd">cqz licence keygen</span><br>
+        <span class="cmt"># → ~/.cqz/issuer-private.pem  (0600, SECRET)</span><br>
+        <span class="cmt"># → ~/.cqz/issuer-public.pem   (goes in the build)</span>
+      </div>
+      <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:6px 9px;margin-bottom:6px">
+        <div style="font-size:10px;font-weight:800;color:#b91c1c;margin-bottom:3px">⚠ THE PRIVATE KEY IS NOT PRINTED HERE</div>
+        <div style="font-size:10px;color:#7f1d1d">
+          Anyone holding it can mint <code>pro</code> licences for themselves, so it must never sit in a document, a repo or a chat — that is the whole point of signing. It stays at <code>~/.cqz/issuer-private.pem</code>. Back it up somewhere only you can read (a password manager), because re-issuing invalidates every key you have already handed out.
+        </div>
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">YOUR PUBLIC KEY — SAFE TO PRINT</div>
+      <div class="code-block" style="font-size:8.5px;margin-bottom:6px;word-break:break-all">
+        MCowBQYDK2VwAyEARloWTzkfMDUjGBZpqfQ5GYlUoH37oG/r1W4ujcnD0pU=
+      </div>
+      <div style="font-size:10px;color:#475569">
+        SHA-256 of the public key file: <code>b9f373c9b710d2a3…</code><br>
+        Check you still hold the matching private key:
+      </div>
+      <div class="code-block" style="font-size:9px;margin-bottom:0">
+        <span class="cmd">openssl pkey -in ~/.cqz/issuer-private.pem \</span><br>
+        &nbsp;&nbsp;<span class="cmd">-pubout | diff - ~/.cqz/issuer-public.pem</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ISSUING -->
+  <div class="card" style="border-top:3px solid #059669;">
+    <div class="card-head" style="background:#059669;color:#fff;">📜 Issuing a licence</div>
+    <div class="card-body">
+      <div class="code-block" style="font-size:10px">
+        <span class="cmd">cqz licence issue \</span><br>
+        &nbsp;&nbsp;<span class="cmd">--sub "qa@example.com" \</span><br>
+        &nbsp;&nbsp;<span class="cmd">--tier pro \</span><br>
+        &nbsp;&nbsp;<span class="cmd">--expires 2027-01-31</span><br>
+        <span class="cmt"># prints one ~150-char key. --expires is optional.</span>
+      </div>
+      <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">WHAT THE HOLDER DOES</div>
+      <div class="code-block" style="font-size:10px">
+        <span class="cmd">cqz licence add &lt;key&gt;</span><br>
+        <span class="cmd">cqz licence status</span><br>
+        <span class="cmt"># → ~/.cqz/licence.json (0600)</span>
+      </div>
+      <div style="font-size:10px;color:#475569">
+        Keys are Ed25519-signed and checked offline, so cqz keeps working with no network. Edited, forged, expired or malformed keys all fall back to <code>free</code> — never to a higher tier.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="grid" style="margin-top:10px">
+
+  <div class="card col-span-2" style="border-top:3px solid #0f172a;">
+    <div class="card-head" style="background:#0f172a;color:#fff;">🚦 Turning the paywall on — and what it really protects</div>
+    <div class="card-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div>
+          <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">SWITCHING IT ON</div>
+          <div class="code-block" style="font-size:9.5px;margin-bottom:6px">
+            <span class="cmt"># 1. put the PUBLIC key where the build reads it</span><br>
+            <span class="cmd">mkdir -p &lt;repo&gt;/Licence</span><br>
+            <span class="cmd">cp ~/.cqz/issuer-public.pem \</span><br>
+            &nbsp;&nbsp;<span class="cmd">&lt;repo&gt;/Licence/issuer-public.pem</span><br><br>
+            <span class="cmt"># 2. rebuild both artefacts</span><br>
+            <span class="cmd">npm run build</span><br>
+            <span class="cmd">cd cli &amp;&amp; node build.mjs</span>
+          </div>
+          <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 9px;font-size:10px;color:#92400e">
+            <strong>Until that public key is in the build there is no paywall at all</strong> — every skill and pack is open, and <code>cqz licence status</code> says so. That is deliberate: it stops a catalogue locking itself before anyone can buy a key.
+          </div>
+        </div>
+        <div>
+          <div style="font-size:10px;font-weight:700;color:#64748b;margin-bottom:4px">WHAT A LOCAL CHECK CANNOT DO</div>
+          <div style="font-size:10px;color:#475569;margin-bottom:6px">
+            Verification proves a key came from you and was not edited. It cannot protect content that is already inside the bundle on someone's disk — anyone can unpack <code>dist/cqz.js</code>. So for the paid tiers to mean anything, those skills must be <strong>served, not shipped</strong>:
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:9.5px">
+            <tr style="background:#f1f5f9">
+              <th style="text-align:left;padding:3px 6px;border:1px solid #e2e8f0">Content</th>
+              <th style="text-align:left;padding:3px 6px;border:1px solid #e2e8f0">Where it lives</th>
+            </tr>
+            <tr><td style="padding:3px 6px;border:1px solid #e2e8f0">Free skills</td>
+                <td style="padding:3px 6px;border:1px solid #e2e8f0">In the bundle. Works offline.</td></tr>
+            <tr><td style="padding:3px 6px;border:1px solid #e2e8f0">Metadata of paid skills</td>
+                <td style="padding:3px 6px;border:1px solid #e2e8f0">In the bundle, so the catalogue is browsable.</td></tr>
+            <tr><td style="padding:3px 6px;border:1px solid #e2e8f0">Body of paid skills</td>
+                <td style="padding:3px 6px;border:1px solid #e2e8f0"><strong>Your API</strong>, fetched with the key. Not yet built — needs a host.</td></tr>
+          </table>
+          <div style="font-size:10px;color:#475569;margin-top:6px">
+            Payments stay outside cqz: a Stripe Payment Link, GitHub Sponsors or similar, whose webhook calls <code>cqz licence issue</code> and emails the key.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="border-top:3px solid #dc2626;">
+    <div class="card-head" style="background:#dc2626;color:#fff;">⚖️ Before charging: attribution</div>
+    <div class="card-body">
+      <div style="font-size:10px;color:#475569;margin-bottom:6px">
+        All 211 catalogue skills were imported from <code>PramodDutta/qaskills</code> (MIT) and now carry their original authors — 50 <strong>Pramod</strong>, 161 <strong>thetestingacademy</strong> — plus the MIT notice and an attribution line.
+      </div>
+      <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:6px 9px;font-size:10px;color:#7f1d1d;margin-bottom:6px">
+        MIT permits commercial use <em>provided the copyright notice is kept</em>. Do not strip the author, the <code>license:</code> field or the attribution line from an imported skill, least of all from one behind a paywall.
+      </div>
+      <div style="font-size:10px;color:#475569">
+        Sell the studio, the CLI, the curation and skills you write yourself. <code>THIRD-PARTY-LICENSE-qaskills.txt</code> ships with the catalogue and must stay with it.
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<div class="page">
 <div class="footer">
-  cqz v2.1.0 — admin sheet &nbsp;·&nbsp; Day-to-day usage → <strong>cqz-cheatsheet.pdf</strong> &nbsp;·&nbsp; Node.js 18+ to build · none to run the binary
+  cqz v2.6.0 — admin sheet &nbsp;·&nbsp; Day-to-day usage → <strong>cqz-cheatsheet.pdf</strong> &nbsp;·&nbsp; Node.js 18+ to build · none to run the binary &nbsp;·&nbsp; Skills &amp; developer mode → C &nbsp;·&nbsp; Licensing → D
 </div>
 </div>
 

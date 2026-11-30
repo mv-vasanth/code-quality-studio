@@ -42,7 +42,8 @@ export function recall() {
   // An injected token always wins: it is this run's, where a stored one may
   // be from a previous `cqz serve` that has since exited.
   const injected = injectedServer();
-  if (injected) return { port: currentPort(), token: injected.token, injected: true };
+  // The whole injected blob, not just the token: callers also need `version` and `allowWrite`.
+  if (injected) return { ...injected, port: currentPort(), token: injected.token, injected: true };
   try { return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null"); } catch { return null; }
 }
 
@@ -158,17 +159,20 @@ export function toWorkspaceFiles(response) {
 // name — the add-on id is part of the path — so this cannot be talked into
 // installing something else.
 
-async function addonCall(path, { token, port, method = "POST", body } = {}) {
+async function addonCall(path, { token, port, method = "POST", body, devToken } = {}) {
   const res = await fetch(`${baseUrl(port)}${path}`, {
     method,
     headers: {
       "content-type": "application/json",
       "x-cqz-token": token ?? recall()?.token ?? "",
+      // Present only while developer mode is unlocked; the server decides what it unlocks.
+      ...(devToken ? { "x-cqz-dev": devToken } : {}),
     },
     ...(method === "POST" ? { body: JSON.stringify(body ?? {}) } : {}),
   });
   const payload = await res.json().catch(() => ({}));
-  if (res.status === 401) throw new Error("That token was rejected.");
+  // 401 also means "wrong PIN" on /dev/unlock, so only blame the token when it is the token.
+  if (res.status === 401 && /token/i.test(payload.error ?? "")) throw new Error("That token was rejected.");
   if (!res.ok) throw new Error(payload.error || `Request failed (HTTP ${res.status})`);
   return payload;
 }
@@ -240,4 +244,105 @@ export async function removeModel(id, opts = {}) {
  */
 export function unloadAddonModel(id, opts = {}) {
   return addonCall(`/addons/${id}/unload`, opts);
+}
+
+// ── Skills ───────────────────────────────────────────────────────────────────
+
+/** Bundled skills plus the user's own library (~/.cqz/skills). */
+export async function listServerSkills(opts = {}) {
+  const { skills } = await addonCall("/skills", { ...opts, method: "GET" });
+  return skills ?? [];
+}
+
+/** One skill's full text. The list carries metadata only. */
+export function getServerSkill(slug, opts = {}) {
+  return addonCall(`/skills/${encodeURIComponent(slug)}`, { ...opts, method: "GET" });
+}
+
+/** Save a personal draft of a released skill — this machine only. */
+export function draftServerSkill({ slug, content }, opts = {}) {
+  return addonCall("/skills/draft", { ...opts, body: { slug, content } });
+}
+
+/** Throw a draft away and go back to the published text. */
+export function resetServerDraft(slug, opts = {}) {
+  return addonCall("/skills/draft-reset", { ...opts, body: { slug } });
+}
+
+/** Subfolders of a directory, for the project-picker to browse. */
+export function listInstallFolders(dir, opts = {}) {
+  const qs = dir ? `?dir=${encodeURIComponent(dir)}` : "";
+  return addonCall(`/fs/list${qs}`, { ...opts, method: "GET" });
+}
+
+/** Update a pack's name, description, Featured flag or membership. Developer mode only. */
+export function editServerPack(slug, patch, opts = {}) {
+  return addonCall("/packs/edit", { ...opts, body: { slug, patch } });
+}
+
+/** The studio's wording: the owner's overrides, or {} where none are set. */
+export async function getServerContent(opts = {}) {
+  const { content } = await addonCall("/content", { ...opts, method: "GET" });
+  return content ?? {};
+}
+
+/** Replace the wording overrides. Developer mode only. */
+export async function editServerContent(overrides, opts = {}) {
+  const { content } = await addonCall("/content/edit", { ...opts, body: { overrides } });
+  return content ?? {};
+}
+
+/** Overwrite a bundled skill's file in the repo. Developer mode only. */
+export function editServerSkill({ slug, content }, opts = {}) {
+  return addonCall("/skills/edit", { ...opts, body: { slug, content } });
+}
+
+/** Save a skill to the user's library so it is there next session. */
+export function addServerSkill({ content, name }, opts = {}) {
+  return addonCall("/skills/add", { ...opts, body: { content, name } });
+}
+
+export function removeServerSkill(slug, opts = {}) {
+  return addonCall("/skills/remove", { ...opts, body: { slug } });
+}
+
+/**
+ * Write a skill into a project. `dir` is optional and defaults to the folder
+ * `cqz serve` runs in; the server decides whether a given folder is allowed.
+ * Needs --allow-write.
+ */
+export function installServerSkill({ slug, agent, force, dir }, opts = {}) {
+  return addonCall("/skills/install", { ...opts, body: { slug, agent, force, dir } });
+}
+
+// ── Developer mode ───────────────────────────────────────────────────────────
+
+/** { available, unlocked }. `available` is false on any machine without a PIN set up. */
+export function devStatus(opts = {}) {
+  return addonCall("/dev/status", { ...opts, method: "GET" });
+}
+
+/** Check the PIN on the server. Resolves { token } or rejects with the server's reason. */
+export function devUnlock(pin, opts = {}) {
+  return addonCall("/dev/unlock", { ...opts, devToken: undefined, body: { pin } });
+}
+
+export function devLock(opts = {}) {
+  return addonCall("/dev/lock", opts);
+}
+
+/** Allow (or withdraw) an unfinished skill for users. Needs an unlocked session. */
+export function devAllow(slug, allowed, opts = {}) {
+  return addonCall("/dev/allow", { ...opts, body: { slug, allowed } });
+}
+
+/** Allow (or withdraw) a pack; allowing also allows the unfinished skills in it. */
+export function devAllowPack(slug, allowed, opts = {}) {
+  return addonCall("/dev/allow-pack", { ...opts, body: { slug, allowed } });
+}
+
+/** Packs narrowed to what this session may see. */
+export async function listServerPacks(opts = {}) {
+  const { packs } = await addonCall("/packs", { ...opts, method: "GET" });
+  return packs ?? [];
 }

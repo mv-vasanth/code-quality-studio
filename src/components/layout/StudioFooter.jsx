@@ -3,6 +3,7 @@ import { useState } from "react";
 import { theme } from "../../shared/theme.js";
 import { ScoringExplainerContent } from "../analysis/ScoringExplainer.jsx";
 import StudioTerminal from "./StudioTerminal.jsx";
+import VersionTap from "../skills/VersionTap.jsx";
 
 /**
  * Slim persistent footer. Always-available access to a rules terminal and
@@ -44,6 +45,11 @@ export default function StudioFooter({ categoryCount = 10, modeLabel, files = []
     >
       <span>
         Code Quality Zone{modeLabel ? ` · ${modeLabel}` : ""}
+        {" · "}
+        {/* The studio's only persistent surface, so this is where the hidden
+            developer-mode gesture lives: reachable from every screen, not
+            just the Skills tab. Looks like plain version text either way. */}
+        <VersionTap style={{ color: theme.color.textMuted }} />
       </span>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

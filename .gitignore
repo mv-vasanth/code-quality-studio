@@ -33,3 +33,6 @@ pw-quality-report/
 .env
 .env.local
 .env.*.local
+
+# built from Skills/ by scripts/build-skills-catalog.mjs
+src/generated/

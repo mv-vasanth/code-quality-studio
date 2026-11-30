@@ -127,6 +127,11 @@ export default function PlaywrightQualityStudio() {
   const [files, setFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [activeTab, setActiveTab] = useState("overview");
+  // Two ways to use the studio: scan a codebase, or work with the skills and
+  // models that act on what the scan found. Each mode owns its own nav, so
+  // neither half has to wade through the other's screens.
+  const [mode, setMode] = useState("scanner");
+  const [marketSection, setMarketSection] = useState("skills");
   const [catFilter, setCatFilter] = useState("all");
   const [sevFilter, setSevFilter] = useState("all");
   const [dragging, setDragging] = useState(false);
@@ -148,6 +153,18 @@ export default function PlaywrightQualityStudio() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
   const [isTablet, setIsTablet] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1024);
+  // A user choice, independent of viewport width — "narrow icon rail" either
+  // because the window is tablet-sized or because the user asked for it.
+  // Persisted so collapsing it once keeps it collapsed on reload.
+  const [menuCollapsed, setMenuCollapsed] = useState(() => {
+    try { return localStorage.getItem("cqz-menu-collapsed") === "1"; } catch { return false; }
+  });
+  const toggleMenu = () => setMenuCollapsed((v) => {
+    const next = !v;
+    try { localStorage.setItem("cqz-menu-collapsed", next ? "1" : "0"); } catch { /* private mode */ }
+    return next;
+  });
+  const collapsed = isTablet || menuCollapsed;
 
   useEffect(() => {
     const handleResize = () => {
@@ -762,7 +779,7 @@ export default function PlaywrightQualityStudio() {
         {/* ── LEFT SIDEBAR ── */}
         <div style={{
           // Desktop: 228px fixed. Tablet: 48px icon rail. Mobile: off-canvas overlay.
-          width: isMobile ? 0 : isTablet ? 48 : 228,
+          width: isMobile ? 0 : collapsed ? 48 : 228,
           flexShrink: 0,
           ...(isMobile ? {
             position: "fixed", top: 0, bottom: 0, left: 0,
@@ -775,8 +792,28 @@ export default function PlaywrightQualityStudio() {
           display: "flex", flexDirection: "column",
           overflow: "hidden",
         }}>
-          {/* Project name — hidden on tablet icon rail */}
-          {!isTablet && (
+          {/* Manual show/hide for this whole menu — independent of the
+              auto narrow-rail at tablet widths, and separate from the
+              mobile off-canvas drawer's own hamburger toggle. */}
+          {!isMobile && (
+            <div style={{ display: "flex", justifyContent: collapsed ? "center" : "flex-end", padding: "8px 8px 0" }}>
+              <button type="button" onClick={toggleMenu} aria-pressed={collapsed}
+                title={collapsed ? "Show menu" : "Hide menu"} aria-label={collapsed ? "Show menu" : "Hide menu"}
+                style={{
+                  display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  width: 26, height: 26, borderRadius: 6, cursor: "pointer",
+                  border: "1px solid #e2e8f0", background: "#fff", color: "#64748b",
+                }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <line x1="9" y1="3" x2="9" y2="21" />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          {/* Project name — hidden on the icon rail */}
+          {!collapsed && (
             <div style={{ padding: "10px 12px", borderBottom: "1px solid #e8edf2" }}>
               <div style={{ fontSize: 9.5, fontWeight: 700, color: "#94a3b8", letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: 6 }}>Project</div>
               <input value={projectName} onChange={e => setProjectName(e.target.value)}
@@ -784,43 +821,72 @@ export default function PlaywrightQualityStudio() {
             </div>
           )}
 
-          {/* Nav */}
-          <div style={{ padding: isTablet ? "8px 4px 4px" : "6px 6px 4px" }}>
+          {/* Mode switch. Scanning a codebase and working with skills and models
+              are different jobs; keeping both nav trees on screen at once made
+              each one harder to read. */}
+          <div role="group" aria-label="Mode" style={{ display: "flex", gap: 4, padding: collapsed ? "8px 4px 0" : "8px 8px 0" }}>
             {[
+              { id: "scanner", icon: "\u25ce", label: "Scanner", hint: "Scan a codebase against the rules" },
+              { id: "market",  icon: "\u25c6", label: "Marketplace", hint: "Skills and models that act on findings" },
+            ].map(m => {
+              const on = mode === m.id;
+              return (
+                <button key={m.id} type="button" aria-pressed={on} title={m.hint}
+                  onClick={() => { setMode(m.id); setActiveTab(m.id === "scanner" ? "overview" : "ai"); setSelectedFile(null); }}
+                  style={{
+                    flex: 1, display: "flex", alignItems: "center", justifyContent: "center",
+                    gap: collapsed ? 0 : 6, padding: collapsed ? "7px 2px" : "7px 8px",
+                    borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: on ? 700 : 500,
+                    border: `1px solid ${on ? "#0d9488" : "#e2e8f0"}`,
+                    background: on ? "#0d9488" : "#fff", color: on ? "#fff" : "#475569",
+                  }}>
+                  <span aria-hidden="true">{m.icon}</span>{!collapsed && m.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Nav */}
+          <div style={{ padding: collapsed ? "8px 4px 4px" : "6px 6px 4px" }}>
+            {(mode === "scanner" ? [
               { id: "overview", icon: "🏠",  label: "Overview" },
-              { id: "ai",       icon: "◆",   label: "AI Marketplace" },
               { id: "files",    icon: "📂",  label: `Files (${files.length})` },
               { id: "findings", icon: "🔍",  label: `Findings (${allFindings.length})` },
               { id: "radar",    icon: "🕸️", label: "Coverage Radar" },
               { id: "rules",    icon: "⚙️", label: "Rule Settings" },
               { id: "guide",    icon: "📖",  label: "Practices (" + stack.shortName + ")" },
               { id: "roadmap",  icon: "🗺️", label: "Roadmap" },
-            ].map(n => (
-              <button key={n.id}
-                onClick={() => { setActiveTab(n.id); setSelectedFile(null); if (isMobile) setSidebarOpen(false); }}
-                title={isTablet ? n.label : undefined}
+            ] : [
+              { id: "ai", section: "skills",   icon: "🧩", label: "Skills & Packs" },
+              { id: "ai", section: "models",   icon: "🧠", label: "Models" },
+              { id: "ai", section: "addons",   icon: "◆",  label: "Providers & Add-ons" },
+              { id: "ai", section: "findings", icon: "✨", label: `AI findings (${files.flatMap(f => Object.values(f.resultsAi ?? {})).length})` },
+            ]).map(n => (
+              <button key={n.section ? `${n.id}:${n.section}` : n.id}
+                onClick={() => { setActiveTab(n.id); if (n.section) setMarketSection(n.section); setSelectedFile(null); if (isMobile) setSidebarOpen(false); }}
+                title={collapsed ? n.label : undefined}
                 style={{
                   width: "100%",
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: isTablet ? "center" : "flex-start",
-                  gap: isTablet ? 0 : 8,
-                  padding: isTablet ? "9px 4px" : "7px 10px",
+                  justifyContent: collapsed ? "center" : "flex-start",
+                  gap: collapsed ? 0 : 8,
+                  padding: collapsed ? "9px 4px" : "7px 10px",
                   border: "none", borderRadius: 7,
-                  background: activeTab === n.id ? "#e0fdfa" : "transparent",
-                  color: activeTab === n.id ? "#0d9488" : "#475569",
-                  fontWeight: activeTab === n.id ? 700 : 400,
+                  background: (activeTab === n.id && (!n.section || marketSection === n.section)) ? "#e0fdfa" : "transparent",
+                  color: (activeTab === n.id && (!n.section || marketSection === n.section)) ? "#0d9488" : "#475569",
+                  fontWeight: (activeTab === n.id && (!n.section || marketSection === n.section)) ? 700 : 400,
                   fontSize: 12.5, cursor: "pointer", textAlign: "left", marginBottom: 1,
-                  borderLeft: activeTab === n.id ? "3px solid #0d9488" : "3px solid transparent",
+                  borderLeft: (activeTab === n.id && (!n.section || marketSection === n.section)) ? "3px solid #0d9488" : "3px solid transparent",
                 }}>
-                <span style={{ fontSize: isTablet ? 17 : 13 }}>{n.icon}</span>
-                {!isTablet && <span>{n.label}</span>}
+                <span style={{ fontSize: collapsed ? 17 : 13 }}>{n.icon}</span>
+                {!collapsed && <span>{n.label}</span>}
               </button>
             ))}
           </div>
 
           <div style={{ flex: 1, overflow: "auto", padding: "0 8px 8px" }}>
-            {files.length > 0 && !isTablet && !offlineReport && (
+            {files.length > 0 && !collapsed && !offlineReport && (
               <>
                 <WorkspaceSessionBar
                   folderHint={folderHint}
@@ -848,7 +914,7 @@ export default function PlaywrightQualityStudio() {
             )}
           </div>
 
-          {files.length > 0 && !isTablet && !offlineReport && (
+          {files.length > 0 && !collapsed && !offlineReport && (
             <div style={{ padding: "8px 10px", borderTop: "1px solid #f3f4f6" }}>
               <RerunAllControls
                 fileCount={files.length}
@@ -1577,6 +1643,8 @@ export default function PlaywrightQualityStudio() {
 
           {activeTab === "ai" && (
             <AiTab
+              subTab={marketSection} onSubTab={setMarketSection}
+              stackId={stackId} stackLabel={stack.shortName}
               serverConn={recall()}
               aiResults={files.flatMap(f => Object.values(f.resultsAi ?? {}))}
               allFiles={files}

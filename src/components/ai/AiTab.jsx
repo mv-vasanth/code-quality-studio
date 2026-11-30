@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { listModels, switchModel, installModel, removeModel, unloadAddonModel, recall } from "../../services/localServerClient.js";
 import AddonsPanel from "../files/AddonsPanel.jsx";
+import SkillsTab from "../skills/SkillsTab.jsx";
 
 const S = {
   teal: "#0d9488", tealBg: "#f0fdfa", tealBorder: "#99f6e4",
@@ -216,14 +217,17 @@ const CLOUD_PROVIDERS = [
   { id: "bedrock",  name: "AWS Bedrock",     vendor: "Amazon",     icon: "☁️", description: "Claude, Llama, Titan via AWS — uses your existing AWS credentials",            color: "#d97706", bg: "#fffbeb", border: "#fde68a" },
 ];
 
-export default function AiTab({ serverConn, aiResults = [], fileCount = 0, onRunLocalAi }) {
+export default function AiTab({ serverConn, aiResults = [], fileCount = 0, onRunLocalAi, subTab: subTabProp, onSubTab, stackId, stackLabel }) {
   const [models, setModels]       = useState(null);
   const [health, setHealth]       = useState(null);
   const [online, setOnline]       = useState(false);
   const [loading, setLoading]     = useState(true);
   const [busy, setBusy]           = useState(null);
   const [toast, setToast]         = useState(null);
-  const [subTab, setSubTab]       = useState("addons");
+  // Controlled by the sidebar in Marketplace mode, self-managed otherwise.
+  const [ownSubTab, setOwnSubTab] = useState("addons");
+  const subTab = subTabProp ?? ownSubTab;
+  const setSubTab = onSubTab ?? setOwnSubTab;
 
   const opts = useCallback(() => {
     const s = recall() ?? serverConn ?? {};
@@ -316,12 +320,13 @@ export default function AiTab({ serverConn, aiResults = [], fileCount = 0, onRun
 
   const tabs = [
     { id: "addons",   label: "Add-ons" },
+    { id: "skills",   label: "Skills" },
     { id: "models",   label: "Models" },
     { id: "findings", label: `AI findings (${allAiFindings.length})` },
   ];
 
   return (
-    <div style={{ maxWidth: 780, margin: "0 auto", fontFamily: "system-ui, sans-serif" }}>
+    <div style={{ maxWidth: subTab === "skills" ? 1240 : 780, margin: "0 auto", fontFamily: "system-ui, sans-serif" }}>
 
       {/* Toast */}
       {toast && (
@@ -342,7 +347,7 @@ export default function AiTab({ serverConn, aiResults = [], fileCount = 0, onRun
             <span style={{ color: S.teal }}>◆</span> AI Marketplace
           </div>
           <div style={{ fontSize: 13, color: S.muted, marginTop: 2 }}>
-            Local models · Cloud providers · all in one place
+            Local models · Cloud providers · Skills · all in one place
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
@@ -364,15 +369,16 @@ export default function AiTab({ serverConn, aiResults = [], fileCount = 0, onRun
       </div>
 
       {/* Status bar */}
-      <StatusBar
+      {subTab !== "skills" && <StatusBar
         online={online}
         loaded={health?.loaded ?? false}
         model={health?.model ?? activeModel?.hf ?? null}
         cacheDir={health?.cacheDir ?? null}
-      />
+      />}
 
-      {/* Sub-tabs */}
-      <div style={{ display: "flex", borderBottom: `1px solid ${S.border}`, marginBottom: 20 }}>
+      {/* Sub-tabs. Hidden when the sidebar is driving them — one row of the
+          same choices is enough. */}
+      <div style={{ display: subTabProp ? "none" : "flex", borderBottom: `1px solid ${S.border}`, marginBottom: 20 }}>
         {tabs.map(t => (
           <button key={t.id} onClick={() => setSubTab(t.id)}
             style={{ fontSize: 13, padding: "8px 18px", border: "none", background: "none",
@@ -439,6 +445,9 @@ export default function AiTab({ serverConn, aiResults = [], fileCount = 0, onRun
 
         </>
       )}
+
+      {/* Skills tab */}
+      {subTab === "skills" && <SkillsTab serverConn={serverConn} stackId={stackId} stackLabel={stackLabel} />}
 
       {/* Findings tab */}
       {subTab === "findings" && <AiFindings findings={allAiFindings} />}
